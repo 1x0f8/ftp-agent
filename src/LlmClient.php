@@ -75,21 +75,50 @@ final class LlmClient
     private function request(string $url, string $apiKey, string $body): string
     {
         $timeout = Config::int('LLM_TIMEOUT', 45);
+        // A provider response is untrusted input. Keep it bounded independently
+        // of PHP's memory limit so a faulty or hostile endpoint cannot exhaust a
+        // worker before the structured response is validated.
+        $maxResponseBytes = max(1024, min(Config::int('MAX_LLM_RESPONSE_BYTES', 1048576), 8388608));
         if (function_exists('curl_init')) {
             $handle = curl_init($url);
-            curl_setopt_array($handle, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $apiKey, 'Content-Type: application/json'], CURLOPT_POSTFIELDS => $body]);
-            $response = curl_exec($handle);
+            $response = '';
+            $tooLarge = false;
+            curl_setopt_array($handle, [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => false,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $apiKey, 'Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => $body,
+                CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$response, &$tooLarge, $maxResponseBytes): int {
+                    if (strlen($response) + strlen($chunk) > $maxResponseBytes) {
+                        $tooLarge = true;
+                        return 0;
+                    }
+                    $response .= $chunk;
+                    return strlen($chunk);
+                },
+            ]);
+            $completed = curl_exec($handle);
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
             $error = curl_error($handle);
             curl_close($handle);
-            if (!is_string($response) || $status < 200 || $status >= 300) {
+            if ($tooLarge) {
+                throw new RuntimeException('LLM response exceeds the configured size limit.');
+            }
+            if ($completed !== true || $status < 200 || $status >= 300) {
                 throw new RuntimeException('LLM request failed with HTTP status ' . $status . ($status === 0 && $error !== '' ? ' (transport error).' : '.'));
             }
             return $response;
         }
-        $context = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'header' => "Authorization: Bearer {$apiKey}\r\nContent-Type: application/json\r\n", 'content' => $body]]);
-        $response = file_get_contents($url, false, $context);
+        $context = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0, 'max_redirects' => 0, 'header' => "Authorization: Bearer {$apiKey}\r\nContent-Type: application/json\r\n", 'content' => $body]]);
+        $stream = fopen($url, 'rb', false, $context);
+        $response = is_resource($stream) ? stream_get_contents($stream, $maxResponseBytes + 1) : false;
+        if (is_resource($stream)) { fclose($stream); }
         $statusLine = $http_response_header[0] ?? '';
+        if (is_string($response) && strlen($response) > $maxResponseBytes) {
+            throw new RuntimeException('LLM response exceeds the configured size limit.');
+        }
         if (!is_string($response) || !preg_match('/\s2\d\d\s/', $statusLine)) { throw new RuntimeException('LLM request failed.'); }
         return $response;
     }
