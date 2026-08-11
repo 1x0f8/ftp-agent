@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, dom, json, pdo, pdo_sqlite
+        env:
+          fail-fast: true
+
+      - name: Lint PHP
+        shell: bash
+        run: find bin config public src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Create disposable configuration
+        run: php tests/create-test-env.php
+
+      - name: Run diagnostics
+        run: php bin/doctor.php
+
+      - name: Run smoke tests
+        run: php tests/smoke.php
+
+      - name: Run HTTP security tests
+        shell: bash
+        run: |
+          php -S 127.0.0.1:8765 -t public public/router.php > storage/logs/test-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for attempt in {1..20}; do
+            curl --silent --fail http://127.0.0.1:8765/ >/dev/null && break
+            sleep 0.25
+          done
+          TEST_BASE_URL=http://127.0.0.1:8765 \
+          TEST_ADMIN_PASSWORD=integration-test-password \
+          php tests/http-security.php

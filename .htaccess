@@ -1,0 +1,10 @@
+# Shared-hosting fallback: only public/ may be served.
+# Prefer configuring the document root directly to public/ when the host allows it.
+Options -Indexes
+RewriteEngine On
+RewriteRule ^public(?:/|$) - [L,NC]
+RewriteRule ^ - [F,L]
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
