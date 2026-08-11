@@ -32,6 +32,7 @@ $lines = [
     'LLM_BASE_URL=http://127.0.0.1:9876',
     'LLM_MODEL=test-model',
     'LLM_TIMEOUT=5',
+    'MAX_LLM_RESPONSE_BYTES=1048576',
     'QUEUE_DRIVER=json',
     'SITE_ROOT=sites/website',
     'MAX_TASK_BYTES=10000',

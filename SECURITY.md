@@ -22,5 +22,6 @@ If private reporting is unavailable, open a minimal issue asking the maintainer 
 - Leave approval enabled for production tasks, especially webhook-created tasks.
 - Test rollback and retain secure off-site backups.
 - Rotate a provider API key immediately if it may have entered a log, shell history, screenshot, or commit.
+- Keep `MAX_LLM_RESPONSE_BYTES` at the smallest practical value; provider responses are untrusted and are rejected above this limit (1 MiB by default, 8 MiB maximum).
 
 The project intentionally does not execute model-generated code. Its editing policy is still a safety boundary that deserves review before new tools or file types are added.

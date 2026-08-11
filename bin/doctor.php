@@ -98,6 +98,11 @@ trim((string) Config::env('LLM_MODEL', '')) !== ''
     ? $pass('LLM_MODEL is configured.')
     : $fail('LLM_MODEL is not configured.');
 
+$maxLlmResponseBytes = Config::int('MAX_LLM_RESPONSE_BYTES', 1048576);
+($maxLlmResponseBytes >= 1024 && $maxLlmResponseBytes <= 8388608)
+    ? $pass('MAX_LLM_RESPONSE_BYTES is within the supported range.')
+    : $fail('MAX_LLM_RESPONSE_BYTES must be between 1024 and 8388608 bytes.');
+
 if ($appEnv === 'production' && !Config::bool('SESSION_COOKIE_SECURE', true)) {
     $fail('SESSION_COOKIE_SECURE must be true in production.');
 } else {
