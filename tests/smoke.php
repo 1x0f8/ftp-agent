@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 
+use TinyAgent\Agent;
 use TinyAgent\Policy;
 use TinyAgent\Tools\ToolExecutor;
 
@@ -37,6 +38,27 @@ try {
     $traversalBlocked = false;
     try { $policy->resolve('website', '../outside.txt'); } catch (RuntimeException) { $traversalBlocked = true; }
     $assert($traversalBlocked, 'Path traversal was not blocked.');
+
+    $agentClass = new ReflectionClass(Agent::class);
+    $agent = $agentClass->newInstanceWithoutConstructor();
+    $agentClass->getProperty('policy')->setValue($agent, $policy);
+    $validatePlan = $agentClass->getMethod('validatePlan');
+    $invalidReplaceAllBlocked = false;
+    try {
+        $validatePlan->invoke($agent, ['target' => 'website'], [
+            'summary' => 'Update every matching phone number.',
+            'operations' => [[
+                'tool' => 'replace_text',
+                'path' => 'page.html',
+                'old' => 'Old phone',
+                'new' => 'New phone',
+                'replace_all' => 'false',
+            ]],
+        ]);
+    } catch (RuntimeException) {
+        $invalidReplaceAllBlocked = true;
+    }
+    $assert($invalidReplaceAllBlocked, 'Non-boolean replace_all was not blocked.');
 
     fwrite(STDOUT, "Smoke tests passed\n");
 } finally {

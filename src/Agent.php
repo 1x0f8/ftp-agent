@@ -131,7 +131,7 @@ final class Agent
                 throw new RuntimeException('Plan contains an unsupported operation.');
             }
             $this->policy->resolve((string) $task['target'], $operation['path']);
-            if ($operation['tool'] === 'replace_text' && (!is_string($operation['old'] ?? null) || $operation['old'] === '' || !is_string($operation['new'] ?? null))) {
+            if ($operation['tool'] === 'replace_text' && (!is_string($operation['old'] ?? null) || $operation['old'] === '' || !is_string($operation['new'] ?? null) || !is_bool($operation['replace_all'] ?? null))) {
                 throw new RuntimeException('replace_text operation is invalid.');
             }
             if ($operation['tool'] === 'apply_patch' && (!is_array($operation['changes'] ?? null) || $operation['changes'] === [])) {
